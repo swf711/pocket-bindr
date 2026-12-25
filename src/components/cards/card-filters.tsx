@@ -7,12 +7,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { SeriesCombobox } from './series-combobox'
 import { SearchHelp } from './search-help'
 import { getSearchExample, getSearchExampleName } from '@/lib/search-example'
+import type { SearchInputProps } from '@/hooks/use-search-input'
 import { SetGroup } from '@/types/card'
 import { cn } from '@/lib/utils'
 
 interface CardFiltersProps {
-  query: string
-  onQueryChange: (q: string) => void
+  searchInputProps: SearchInputProps
   groups: SetGroup[]
   selectedSetId: string | null
   onSetChange: (setId: string | null) => void
@@ -22,8 +22,7 @@ interface CardFiltersProps {
 }
 
 export function CardFilters({
-  query,
-  onQueryChange,
+  searchInputProps,
   groups,
   selectedSetId,
   onSetChange,
@@ -51,8 +50,7 @@ export function CardFilters({
           data-testid="search-input"
           type="text"
           placeholder={placeholder}
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
+          {...searchInputProps}
         />
         <InputGroupAddon align="inline-end">
           <SearchHelp game={game} />

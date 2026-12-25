@@ -6,6 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PILL_TABS_LIST, PILL_TABS_TRIGGER } from '@/lib/tabs-styles'
 import { SeriesCombobox } from '@/components/cards/series-combobox'
+import type { SearchInputProps } from '@/hooks/use-search-input'
 import { SetGroup } from '@/types/card'
 
 const STATUS_VALUES = ['all', 'owned', 'wanted'] as const
@@ -22,8 +23,7 @@ interface CollectionFiltersProps {
   groups: SetGroup[]
   selectedSetId: string | null
   onSetChange: (setId: string | null) => void
-  query: string
-  onQueryChange: (q: string) => void
+  searchInputProps: SearchInputProps
 }
 
 export function CollectionFilters({
@@ -36,8 +36,7 @@ export function CollectionFilters({
   groups,
   selectedSetId,
   onSetChange,
-  query,
-  onQueryChange,
+  searchInputProps,
 }: CollectionFiltersProps) {
   const t = useTranslations('collection.filters')
   const tCards = useTranslations('cards')
@@ -103,8 +102,7 @@ export function CollectionFilters({
             <InputGroupInput
               type="text"
               placeholder={t('searchPlaceholder')}
-              value={query}
-              onChange={e => onQueryChange(e.target.value)}
+              {...searchInputProps}
               data-testid="collection-search-input"
             />
           </InputGroup>

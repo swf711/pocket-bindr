@@ -19,6 +19,8 @@ interface PaginationProps {
   'data-testid'?: string
 }
 
+// These links act as buttons. `href="#"` resolves to the current URL, so with prefetching enabled
+// every search or page change would prefetch the whole list route again.
 export function CardPagination({ currentPage, totalPages, onPageChange, className, ...props }: PaginationProps) {
   if (totalPages <= 1) return null
 
@@ -37,6 +39,7 @@ export function CardPagination({ currentPage, totalPages, onPageChange, classNam
         <PaginationItem>
           <PaginationPrevious
             href="#"
+            prefetch={false}
             aria-disabled={currentPage === 1}
             tabIndex={currentPage === 1 ? -1 : undefined}
             className={cn(currentPage === 1 && "pointer-events-none opacity-50")}
@@ -49,6 +52,7 @@ export function CardPagination({ currentPage, totalPages, onPageChange, classNam
         <PaginationItem>
           <PaginationLink
             href="#"
+            prefetch={false}
             isActive={currentPage === 1}
             onClick={() => onPageChange(1)}
           >
@@ -64,6 +68,7 @@ export function CardPagination({ currentPage, totalPages, onPageChange, classNam
           <PaginationItem key={p}>
             <PaginationLink
               href="#"
+              prefetch={false}
               isActive={p === currentPage}
               onClick={() => onPageChange(p)}
             >
@@ -79,6 +84,7 @@ export function CardPagination({ currentPage, totalPages, onPageChange, classNam
         <PaginationItem>
           <PaginationLink
             href="#"
+            prefetch={false}
             isActive={currentPage === totalPages}
             onClick={() => onPageChange(totalPages)}
           >
@@ -88,6 +94,7 @@ export function CardPagination({ currentPage, totalPages, onPageChange, classNam
         <PaginationItem>
           <PaginationNext
             href="#"
+            prefetch={false}
             aria-disabled={currentPage === totalPages}
             tabIndex={currentPage === totalPages ? -1 : undefined}
             className={cn(currentPage === totalPages && "pointer-events-none opacity-50")}
