@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { type Game, type Language } from '@prisma/client'
 import { ListChecks, X } from 'lucide-react'
@@ -15,6 +15,8 @@ import { CardPagination } from './card-pagination'
 import { BatchAddBar } from './batch-add-bar'
 import { SetGroup, CardWithCollectionStatus } from '@/types/card'
 import { useCardSearch } from '@/hooks/use-card-search'
+import { useSearchInput } from '@/hooks/use-search-input'
+import { mergeSearchParams, type SearchParamUpdates } from '@/lib/merge-search-params'
 import { cardPath } from '@/lib/card-url'
 import { publishCardNavList } from '@/lib/card-nav-store'
 import { MAX_BATCH_CARDS } from '@/lib/binder-limits'
@@ -37,7 +39,6 @@ interface CardSearchClientProps {
 
 export function CardSearchClient({ initialParams, initialOpen }: CardSearchClientProps) {
   const router = useRouter()
-  const searchParams = useSearchParams()
   const t = useTranslations('cards')
   const tBatch = useTranslations('cards.batch')
 
@@ -53,8 +54,6 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
   const [groups, setGroups] = useState<SetGroup[]>([])
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const filters = game
     ? { game, language, q: query || undefined, setId: setId ?? undefined, page }
@@ -118,16 +117,27 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
   }, [cards])
 
   const updateParams = useCallback(
-    (updates: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString())
-      Object.entries(updates).forEach(([key, value]) => {
-        if (value === null) params.delete(key)
-        else params.set(key, value)
-      })
-      router.push(`/cards?${params.toString()}`)
+    (updates: SearchParamUpdates) => {
+      router.push(`/cards?${mergeSearchParams(window.location.search, updates)}`)
     },
-    [router, searchParams],
+    [router],
   )
+
+  const searchInput = useSearchInput({
+    initialValue: query,
+    onCommit: (q) => {
+      // 卡片 modal 已開（網址是卡片路徑）時不套用：背景列表一換，modal 會找不到當前卡而整頁重載。
+      if (window.location.pathname !== '/cards') return false
+      // 🔴 不可改用 window.history.replaceState 省下這次 RSC：router 內部仍記著舊參數，modal 內登入
+      // 觸發 router.refresh() 時列表會重新掛載並丟失搜尋字，modal 隨即整頁重載（E2E 有專測）。
+      router.replace(`/cards?${mergeSearchParams(window.location.search, { q: q || null, page: null })}`, {
+        scroll: false,
+      })
+      setQuery(q)
+      setPage(1)
+      setSelectedIds(new Set())
+    },
+  })
 
   const fetchSets = useCallback(async (g: string, lang: string) => {
     try {
@@ -148,6 +158,7 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
 
   const handleGameChange = (g: string) => {
     setGame(g)
+    searchInput.reset('')
     setQuery('')
     setSetId(null)
     setPage(1)
@@ -158,12 +169,15 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
   }
 
   const handleLanguageChange = (lang: string) => {
+    const q = searchInput.flush()
     setLanguage(lang)
+    setQuery(q)
     setSetId(null)
     setPage(1)
     setSelectedIds(new Set())
     updateParams({
       language: lang === DEFAULT_LANGUAGE ? null : lang,
+      q: q || null,
       setId: null,
       page: null,
     })
@@ -173,21 +187,13 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
     }
   }
 
-  const handleQueryChange = (q: string) => {
-    setQuery(q)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      setPage(1)
-      setSelectedIds(new Set())
-      updateParams({ q: q || null, page: null })
-    }, 300)
-  }
-
   const handleSetChange = (sid: string | null) => {
+    const q = searchInput.flush()
+    setQuery(q)
     setSetId(sid)
     setPage(1)
     setSelectedIds(new Set())
-    updateParams({ setId: sid, page: null })
+    updateParams({ setId: sid, q: q || null, page: null })
   }
 
   const handlePageChange = (p: number) => {
@@ -235,8 +241,7 @@ export function CardSearchClient({ initialParams, initialOpen }: CardSearchClien
 
               <CardFilters
                 className="lg:flex-1"
-                query={query}
-                onQueryChange={handleQueryChange}
+                searchInputProps={searchInput.inputProps}
                 groups={groups}
                 selectedSetId={setId}
                 onSetChange={handleSetChange}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { CardStatus, type Game, type Language } from '@prisma/client'
 import { ArrowLeft, BookCheck, Bookmark } from 'lucide-react'
@@ -22,6 +22,7 @@ import { CardGrid } from '@/components/cards/card-grid'
 import { CardImage } from '@/components/cards/card-image'
 import { CardPagination } from '@/components/cards/card-pagination'
 import { getCardImageUrl } from '@/lib/get-card-image-url'
+import { useSearchInput } from '@/hooks/use-search-input'
 import type { CardWithCollectionStatus, SetGroup } from '@/types/card'
 
 const DEFAULT_LANGUAGE = 'ZH_TW'
@@ -50,27 +51,6 @@ export function SlotCardPickerDialog({ open, onClose, onConfirm }: SlotCardPicke
   const [status, setStatus] = useState<CardStatus>('owned')
   const [confirming, setConfirming] = useState(false)
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const reset = useCallback(() => {
-    setGame(null)
-    setLanguage(DEFAULT_LANGUAGE)
-    setQuery('')
-    setSetId(null)
-    setPage(1)
-    setGroups([])
-    setCards([])
-    setTotal(0)
-    setTotalPages(0)
-    setFetchError(null)
-    setSelectedCard(null)
-    setStatus('owned')
-  }, [])
-
-  useEffect(() => {
-    if (!open) reset()
-  }, [open, reset])
-
   const fetchCards = useCallback(async (g: string, q: string, sid: string | null, p: number, lang: string) => {
     setLoading(true)
     const params = new URLSearchParams({ game: g, language: lang, page: String(p), pageSize: '20' })
@@ -93,6 +73,34 @@ export function SlotCardPickerDialog({ open, onClose, onConfirm }: SlotCardPicke
     }
   }, [t])
 
+  const { inputProps: searchInputProps, flush: flushSearchInput, reset: resetSearchInput } = useSearchInput({
+    onCommit: (q) => {
+      setQuery(q)
+      setPage(1)
+      if (game) fetchCards(game, q, setId, 1, language)
+    },
+  })
+
+  const reset = useCallback(() => {
+    setGame(null)
+    setLanguage(DEFAULT_LANGUAGE)
+    setQuery('')
+    resetSearchInput('')
+    setSetId(null)
+    setPage(1)
+    setGroups([])
+    setCards([])
+    setTotal(0)
+    setTotalPages(0)
+    setFetchError(null)
+    setSelectedCard(null)
+    setStatus('owned')
+  }, [resetSearchInput])
+
+  useEffect(() => {
+    if (!open) reset()
+  }, [open, reset])
+
   const fetchSets = useCallback(async (g: string, lang: string) => {
     try {
       const res = await fetch(`/api/sets?game=${g}&language=${lang}`)
@@ -106,6 +114,7 @@ export function SlotCardPickerDialog({ open, onClose, onConfirm }: SlotCardPicke
   const handleGameChange = (g: string) => {
     setGame(g)
     setQuery('')
+    resetSearchInput('')
     setSetId(null)
     setPage(1)
     setGroups([])
@@ -116,30 +125,25 @@ export function SlotCardPickerDialog({ open, onClose, onConfirm }: SlotCardPicke
   }
 
   const handleLanguageChange = (lang: string) => {
+    const q = flushSearchInput()
     setLanguage(lang)
+    setQuery(q)
     setSetId(null)
     setPage(1)
     setFetchError(null)
     if (game) {
       setGroups([])
       fetchSets(game, lang)
-      fetchCards(game, query, null, 1, lang)
+      fetchCards(game, q, null, 1, lang)
     }
   }
 
-  const handleQueryChange = (q: string) => {
-    setQuery(q)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      setPage(1)
-      if (game) fetchCards(game, q, setId, 1, language)
-    }, 300)
-  }
-
   const handleSetChange = (sid: string | null) => {
+    const q = flushSearchInput()
+    setQuery(q)
     setSetId(sid)
     setPage(1)
-    if (game) fetchCards(game, query, sid, 1, language)
+    if (game) fetchCards(game, q, sid, 1, language)
   }
 
   const handlePageChange = (p: number) => {
@@ -186,8 +190,7 @@ export function SlotCardPickerDialog({ open, onClose, onConfirm }: SlotCardPicke
                     </div>
                     <CardFilters
                       className="lg:flex-1"
-                      query={query}
-                      onQueryChange={handleQueryChange}
+                      searchInputProps={searchInputProps}
                       groups={groups}
                       selectedSetId={setId}
                       onSetChange={handleSetChange}

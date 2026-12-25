@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useState, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { CardStatus } from '@prisma/client'
 import { CardGrid } from '@/components/cards/card-grid'
@@ -9,6 +9,8 @@ import { CardPagination } from '@/components/cards/card-pagination'
 import { CardDetailDrawer } from '@/components/cards/card-detail-drawer'
 import { CollectionFilters } from './collection-filters'
 import { useCollectionList } from '@/hooks/use-collection-list'
+import { useSearchInput } from '@/hooks/use-search-input'
+import { mergeSearchParams, type SearchParamUpdates } from '@/lib/merge-search-params'
 import { useAddToBinder } from '@/hooks/use-add-to-binder'
 import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
@@ -32,7 +34,6 @@ function parseStatus(v?: string): 'all' | 'owned' | 'wanted' {
 
 export function CollectionClient({ initialParams }: CollectionClientProps) {
   const router = useRouter()
-  const searchParams = useSearchParams()
   const qc = useQueryClient()
   const t = useTranslations('collection')
 
@@ -44,8 +45,6 @@ export function CollectionClient({ initialParams }: CollectionClientProps) {
   const [page, setPage] = useState(parseInt(initialParams.page ?? '1', 10))
   const [groups, setGroups] = useState<SetGroup[]>([])
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
-
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const filters = {
     ...(status !== 'all' ? { status } : {}),
@@ -65,16 +64,28 @@ export function CollectionClient({ initialParams }: CollectionClientProps) {
   const selectedCard = selectedIndex !== null ? cards[selectedIndex] ?? null : null
 
   const updateParams = useCallback(
-    (updates: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString())
-      Object.entries(updates).forEach(([key, value]) => {
-        if (value === null) params.delete(key)
-        else params.set(key, value)
-      })
-      router.push(`/collection?${params.toString()}`)
+    (updates: SearchParamUpdates) => {
+      router.push(`/collection?${mergeSearchParams(window.location.search, updates)}`)
     },
-    [router, searchParams],
+    [router],
   )
+
+  const searchInput = useSearchInput({
+    initialValue: query,
+    onCommit: (q) => {
+      const params = mergeSearchParams(window.location.search, { q: q || null, page: null })
+      router.replace(`/collection?${params}`, { scroll: false })
+      setQuery(q)
+      setPage(1)
+    },
+  })
+
+  // 切換其他篩選時一併套用尚未送出的搜尋字，否則計時器稍後會再多發一次請求
+  const applyPendingQuery = () => {
+    const q = searchInput.flush()
+    setQuery(q)
+    return q || null
+  }
 
   const fetchSets = useCallback(async (g: string, lang: string) => {
     if (!g || !lang) return
@@ -90,42 +101,37 @@ export function CollectionClient({ initialParams }: CollectionClientProps) {
   }, [])
 
   const handleStatusChange = (s: 'all' | 'owned' | 'wanted') => {
+    const q = applyPendingQuery()
     setStatus(s)
     setPage(1)
-    updateParams({ status: s === 'all' ? null : s, page: null })
+    updateParams({ status: s === 'all' ? null : s, q, page: null })
   }
 
   const handleGameChange = (g: string) => {
+    const q = applyPendingQuery()
     setGame(g)
     setSetId(null)
     setPage(1)
     setGroups([])
-    updateParams({ game: g || null, setId: null, page: null })
+    updateParams({ game: g || null, setId: null, q, page: null })
     if (g && language) fetchSets(g, language)
   }
 
   const handleLanguageChange = (lang: string) => {
+    const q = applyPendingQuery()
     setLanguage(lang)
     setSetId(null)
     setPage(1)
     setGroups([])
-    updateParams({ language: lang || null, setId: null, page: null })
+    updateParams({ language: lang || null, setId: null, q, page: null })
     if (game && lang) fetchSets(game, lang)
   }
 
   const handleSetChange = (sid: string | null) => {
+    const q = applyPendingQuery()
     setSetId(sid)
     setPage(1)
-    updateParams({ setId: sid, page: null })
-  }
-
-  const handleQueryChange = (q: string) => {
-    setQuery(q)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      setPage(1)
-      updateParams({ q: q || null, page: null })
-    }, 300)
+    updateParams({ setId: sid, q, page: null })
   }
 
   const handlePageChange = (p: number) => {
@@ -153,8 +159,7 @@ export function CollectionClient({ initialParams }: CollectionClientProps) {
           groups={groups}
           selectedSetId={setId}
           onSetChange={handleSetChange}
-          query={query}
-          onQueryChange={handleQueryChange}
+          searchInputProps={searchInput.inputProps}
         />
 
         {isPending ? (
